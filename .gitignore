@@ -219,4 +219,8 @@ __marimo__/
 
 data/
 
+runs/
+
+.vscode/
+
 .env

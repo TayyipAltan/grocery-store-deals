@@ -11,3 +11,4 @@ python-dotenv
 black
 pylint
 isort
+pytest
