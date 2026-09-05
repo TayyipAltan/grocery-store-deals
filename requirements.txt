@@ -1,0 +1,13 @@
+pandas
+ipykernel
+paddlepaddle
+paddleocr
+numpy
+opencv-python
+Pillow
+matplotlib
+google-genai
+python-dotenv
+black
+pylint
+isort
