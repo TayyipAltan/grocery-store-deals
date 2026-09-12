@@ -1,0 +1,57 @@
+{
+  "store": "Depo-markt",
+  "source_image": "data/test/depomarkt_post_18062026_2.jpg",
+  "extracted_at": "26-06-2026",
+  "valid_from": "19-06-2026",
+  "valid_until": "25-06-2026",
+  "products": [
+    {
+      "name": "Gehakt rund mager",
+      "price": 9.80,
+      "regular_price": null,
+      "unit": "1 kg",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    },
+    {
+      "name": "Lamsbout",
+      "price": 10.89,
+      "regular_price": null,
+      "unit": "1 kg",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    },
+    {
+      "name": "Lams shoarma",
+      "price": 14.16,
+      "regular_price": null,
+      "unit": "1 kg",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    },
+    {
+      "name": "Rund schenkel",
+      "price": 10.89,
+      "regular_price": null,
+      "unit": "1 kg",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    },
+    {
+      "name": "Kipfilet",
+      "price": 5.44,
+      "regular_price": null,
+      "unit": "1 kg",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    },
+    {
+      "name": "Kip vleugels",
+      "price": 5.71,
+      "regular_price": null,
+      "unit": "1 kg",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    }
+  ]
+}

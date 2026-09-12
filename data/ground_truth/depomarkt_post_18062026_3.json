@@ -1,0 +1,73 @@
+{
+  "store": "Depo-markt",
+  "source_image": "data/test/depomarkt_post_18062026_3.jpg",
+  "extracted_at": "26-06-2026",
+  "valid_from": "19-06-2026",
+  "valid_until": "25-06-2026",
+  "products": [
+    {
+      "name": "Mahmood Basmati rijst",
+      "price": 9.80,
+      "regular_price": 12.49,
+      "unit": "4.5 kg",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    },
+    {
+      "name": "Oz Antep Tomaten puree",
+      "price": 0.97,
+      "regular_price": 1.49,
+      "unit": "800 g",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    },
+    {
+      "name": "Tat rode linzen",
+      "price": 1.25,
+      "regular_price": 1.99,
+      "unit": "1 kg",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    },
+    {
+      "name": "Tat groene linzen",
+      "price": 1.52,
+      "regular_price": 1.99,
+      "unit": "1 kg",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    },
+    {
+      "name": "Tat dermason bonen",
+      "price": 1.84,
+      "regular_price": 2.25,
+      "unit": "1 kg",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    },
+    {
+      "name": "Kent pudding soorten",
+      "price": 0.53,
+      "regular_price": 0.79,
+      "unit": "1 stuk",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    },
+    {
+      "name": "Kent pudding soorten",
+      "price": 0.53,
+      "regular_price": 0.79,
+      "unit": "1 stuk",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    },
+    {
+      "name": "Kent pudding soorten",
+      "price": 0.99,
+      "regular_price": 0.79,
+      "unit": "3 stuks",
+      "sale_type": "sale",
+      "vat": "exclusive"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "store": "Baqqal Supermarkt",
+  "source_image": "data/test/baqqal_post_16032026_6.jpeg",
+  "extracted_at": "26-06-2026",
+  "valid_from": "16-03-2026",
+  "valid_until": "31-03-2026",
+  "products": [
+    {
+      "name": "Kipdijen",
+      "price": 4.99,
+      "regular_price": 6.49,
+      "unit": "1 kg",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    },
+    {
+      "name": "Kipfilet",
+      "price": 5.99,
+      "regular_price": 7.49,
+      "unit": "1 kg",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    },
+    {
+      "name": "Kipgehakt",
+      "price": 6.49,
+      "regular_price": 7.99,
+      "unit": "1 kg",
+      "sale_type": "sale",
+      "vat": "inclusive"
+    }
+  ]
+}
