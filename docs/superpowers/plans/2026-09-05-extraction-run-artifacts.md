@@ -592,7 +592,7 @@ Linux. Your operating system is a detail of your keyboard, not of the system you
 which is itself a decent argument for containers, and worth one sentence in the blog post.
 
 ---
-
+---------------------------------------------HERE----------------------------------------------------------
 ## Before you start: what to settle first
 
 **Short answer: settle the schema before Weekend 1, sketch the API and let it evolve.**
