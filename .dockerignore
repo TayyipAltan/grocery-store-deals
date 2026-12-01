@@ -1,0 +1,26 @@
+# VCS and local environments
+.git
+.gitignore
+.venv
+.env
+.env.*
+!.env.example
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Not needed in the API image
+data/
+notebooks/
+tests/
+docs/
+.github/
+.devcontainer/
+Dockerfile*
+.dockerignore
+compose.yaml
+docker-compose.yml

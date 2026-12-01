@@ -7,6 +7,12 @@
 > layout is cancelled.** See [Repo cleanup](#repo-cleanup-what-to-delete-change-keep) for
 > what that makes dead code. The original plan is recoverable from git history
 > (`git show 62f6048:docs/superpowers/plans/2026-09-05-extraction-run-artifacts.md`).
+>
+> **Updated 2026-09-13: no VPS.** Hosting moved to GitHub's free tier — Actions builds and
+> verifies every image, GHCR stores it, and a Codespace runs it on demand behind a public HTTPS
+> link. No rented server, no domain, no SSH deploy key, no firewall. See
+> [R5](#r5-there-is-no-always-on-server) for what that trades away and how to move to a VPS
+> later without rewriting anything.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use `superpowers:subagent-driven-development`
 > or `superpowers:executing-plans` to work this plan task-by-task. Steps use checkbox
@@ -52,17 +58,19 @@ database that already has data in it. Almost every design decision below is down
 that one difference.
 
 **What you are building.** Three long-running processes talking over a private network — a
-Postgres database, a FastAPI process, a Streamlit process — with a fourth (Caddy) in front
-holding the certificate. A YAML file declares all four. A GitHub Actions workflow builds your
-code into an image, uploads it to a registry, SSHes into a rented Linux box, and tells it to
-pull the new image and swap it in. Nothing on the server is edited by hand, ever. That is the
-whole trick, and it is the thing the blog post is about.
+Postgres database, a FastAPI process, a Streamlit process — with a fourth (Caddy) in front as
+the single entry point. A YAML file declares all four. A GitHub Actions workflow builds your
+code into an image, uploads it to a registry, then starts the whole stack *from that image* on
+a throwaway runner and fails the build if `/health` does not answer. Running the service
+anywhere — your laptop, or a GitHub Codespace with a public HTTPS link — is then one command
+that pulls that exact image by its commit SHA. Nothing is edited inside a running container,
+ever. That is the whole trick, and it is the thing the blog post is about.
 
 **The one idea to hold onto.** *Deploy an empty app first.* Weekend 1's first four hours ship
 a service with one endpoint that returns `{"status": "ok"}` and nothing else. This feels like
 procrastination and is the opposite. Every deployment failure you will hit — the missing
-secret, the wrong base image, the port that is not published, the SSH key with the wrong
-permissions — is much easier to diagnose when the app is fifteen lines and there is nothing
+secret, the wrong base image, the port that is not published, the registry token without
+`read:packages` — is much easier to diagnose when the app is fifteen lines and there is nothing
 else to blame. Get the pipeline working while the code is trivial, and every commit for the
 next three weekends rides a pipeline that already works.
 
@@ -71,8 +79,8 @@ next three weekends rides a pipeline that already works.
 - **Image, registry, tag.** An *image* is a frozen filesystem plus a start command — your
   code, its Python, its dependencies, all sealed. A *registry* (here GHCR, GitHub's) is where
   images are stored. A *tag* names one version of an image. You will tag with the git commit
-  SHA, so `ghcr.io/you/flyer:a1b2c3d` is exactly the code at that commit. Nothing on the
-  server ever gets `git pull`ed; the server only pulls images.
+  SHA, so `ghcr.io/you/flyer:a1b2c3d` is exactly the code at that commit. Wherever the
+  service runs, nothing gets `git pull`ed and rebuilt; it only pulls images.
 
 - **Multi-stage build.** A Dockerfile with two `FROM` lines. The first stage installs build
   tooling and compiles wheels; the second starts from a slim base and copies over *only* the
@@ -104,6 +112,14 @@ next three weekends rides a pipeline that already works.
   genuinely empty database — the one condition your laptop can never reproduce, because your
   laptop's database has been growing one migration at a time for weeks.
 
+- **Codespace and port forwarding.** A Codespace is a Linux VM GitHub runs for you, with your
+  repo checked out and Docker available — effectively a free, temporary server (120 core-hours
+  a month on a personal account, so ~60 hours on the 2-core machine). Any port a process
+  listens on can be *forwarded*; mark it **Public** and GitHub gives it an HTTPS URL like
+  `https://<codespace-name>-8080.app.github.dev` that anyone can open. GitHub terminates TLS,
+  so you get HTTPS without a domain or a certificate. It stops after ~30 minutes idle, and the
+  link only works while it is running.
+
 - **202 + polling.** HTTP status `202 Accepted` means "I have taken your work, it is not done,
   here is a receipt". The client then asks `GET /posts/{id}` every second or two until the
   status changes. Two round trips instead of one, in exchange for never holding a connection
@@ -124,8 +140,9 @@ next three weekends rides a pipeline that already works.
 Write the test, watch it fail, write the code, watch it pass, commit. The failure step is not
 ceremony — a test you have never seen fail is a test you have no evidence actually checks
 anything. Then push; CI runs ruff, mypy, pytest and `alembic upgrade head` on a clean
-database; a merge to `main` deploys. If the deploy is red you fix forward or roll the image
-tag back, and you never SSH in to edit a file.
+database; a merge to `main` builds the image and proves it boots. Running the new version is
+`TAG=<sha> docker compose pull && docker compose up -d`, and rolling back is the same command
+with the previous SHA. You never edit a file inside a running container.
 
 Each weekend below opens with a **First-timer's note** saying what that block of work is
 really for, and the section after the stack table explains why each tool was chosen over the
@@ -140,7 +157,8 @@ A small LLM extraction service, shipped properly.
 You upload a screenshot of a grocery store's Instagram flyer. A FastAPI service stores it,
 sends it to Gemini for structured extraction, and returns the deals as JSON. A dashboard
 shows current deals across ~15 local stores in Den Haag, sorted by price per unit. The whole
-thing deploys automatically on push to `main`.
+thing is built and verified automatically on push to `main`, and runs for free on GitHub
+Codespaces whenever you want a public link.
 
 **Effort:** three weekends, roughly 24 hours. Plus an optional +1.5 to +3 hours for
 [per-product crop thumbnails](#optional-per-product-crop-files), which is not counted in the
@@ -163,7 +181,9 @@ make it concrete and give it a real user — you, before doing your shopping.
 - Streamlit dashboard: current deals across stores, sorted by price per unit
 - **The source flyer shown in the dashboard with Gemini's bounding boxes drawn on it**, so
   every extracted price can be checked against the pixels it came from
-- GitHub Actions → GHCR → Docker Compose on a VPS, deploying on every merge
+- GitHub Actions → GHCR → a deploy check on every merge (Compose on the runner, `/health` must
+  answer), and the same images run on demand in a GitHub Codespace — all within GitHub's free
+  tier
 - A measured cost-and-accuracy table for the blog post (see Weekend 3)
 
 **Optional, only if the three weekends have room:**
@@ -197,9 +217,10 @@ make it concrete and give it a real user — you, before doing your shopping.
 | Database | Postgres + Alembic |
 | Images | Local volume, content-addressed by sha256 |
 | Dashboard | Streamlit, consuming the API |
-| Reverse proxy | Caddy (automatic HTTPS) — **added**, see [R5](#r5-weekend-1s-four-hours-assume-a-vps-that-already-exists) |
+| Reverse proxy | Caddy — the single entry point, routing to API and dashboard — see [R5](#r5-there-is-no-always-on-server) |
 | CI | GitHub Actions — ruff, mypy, pytest, `alembic upgrade head` |
-| CD | GHCR image tagged by commit SHA → SSH → `docker compose up -d` |
+| CD | GHCR image tagged by commit SHA → deploy check on the runner (`compose up`, curl `/health`) |
+| Hosting | GitHub Codespaces, on demand, public forwarded port (HTTPS by GitHub) — or locally in WSL2 |
 
 ---
 ----------------------------------------------------------------------------------------------
@@ -259,8 +280,15 @@ ever executes until deploy day.
   [R1](#r1-backgroundtasks-is-the-right-contract-with-the-cheapest-possible-executor) records
   what that costs.
 
-### Docker Compose on a VPS, not Kubernetes, a PaaS, or systemd
+### Docker Compose on GitHub (Actions + Codespaces), not a VPS, Kubernetes, a PaaS, or systemd
 
+- **A VPS** is the conventional home for this stack and was the original plan. It is rejected
+  on cost and on lifetime: the project is practice, it will not stay online for months, and
+  everything a VPS teaches that matters here — the image, the tag, the compose file, the
+  reverse proxy, the health check — is still exercised. What you give up is an always-on URL,
+  a real domain and certificate, and the SSH deploy step (see
+  [R5](#r5-there-is-no-always-on-server)). Because the unit of deployment is
+  `compose.yaml` plus an image tag, moving to a VPS later is an afternoon, not a rewrite.
 - **Kubernetes** is a cluster scheduler. You have one machine and three containers.
 - **A PaaS (Railway, Render, Fly).** This would genuinely be faster — probably an hour instead
   of four — and for most projects it is the better call. It is rejected here because the
@@ -287,13 +315,17 @@ running right now", you cannot roll back (there is nothing to roll back *to*), a
 running version a fact you can look up, and rollback becomes editing one line. Keep pushing a
 `:latest` alongside if you like — but never deploy from it.
 
-### Caddy, not nginx or Traefik
+### Caddy, not nginx or Traefik — and why keep a proxy at all
 
-nginx is the default answer and needs certbot beside it plus a renewal timer plus a reload
-hook — three moving parts for TLS. Traefik is excellent and configured by container labels,
-which is a genuinely nice model and about an hour of reading. Caddy gets you automatic
-Let's Encrypt certificates, renewal included, from two lines in a `Caddyfile`. At this size
-that is the whole argument.
+In a Codespace, GitHub's port forwarding already terminates HTTPS, so Caddy is not there for
+certificates. It is there to be the **one published port**: `/dashboard` goes to Streamlit,
+everything else to the API, and nothing else in compose is reachable from outside. Without it
+you would forward two ports and the dashboard would need to know the API's public URL.
+
+nginx does the same job with a longer config. Traefik is excellent and configured by container
+labels, about an hour of reading. Caddy is five lines in a `Caddyfile` — and on the day you move
+to a VPS, replacing `:80` with your domain gets you automatic Let's Encrypt certificates,
+renewal included, with no other change. At this size that is the whole argument.
 
 ### Streamlit, not React or HTMX
 
@@ -382,7 +414,7 @@ shell, not PowerShell.
 The reason is dev/prod parity, one of the values the plan is built on. Your production target
 is Linux, your containers are Linux, and every tool in this plan was written for Linux. Working
 in Ubuntu means you are never translating — a command that works in this document works on your
-machine and works on the server. The alternative, developing on native Windows, means
+machine, on the CI runner, and in a Codespace. The alternative, developing on native Windows, means
 translating shell snippets, fighting line endings and permission bits, and debugging a class of
 problem that exists only on your laptop and never in production. That is time spent learning
 Windows rather than learning deployment.
@@ -461,10 +493,11 @@ git config --global init.defaultBranch main
 ssh-keygen -t ed25519 -C "tayyip-altan@hotmail.com"     # accept the default path
 ```
 
-This keypair is for deploying to the VPS. The public half (`~/.ssh/id_ed25519.pub`) goes in the
-VPS's `~/.ssh/authorized_keys`; the private half goes into the repo's Actions secrets. Copy it
-with `cat ~/.ssh/id_ed25519` and select from the terminal — **do not open it in a Windows
-editor**, which may rewrite the line endings and produce `error in libcrypto` on the runner.
+This keypair is for pushing to GitHub from Ubuntu. Add the public half to your account —
+`cat ~/.ssh/id_ed25519.pub`, then GitHub → **Settings → SSH and GPG keys → New SSH key** — and
+check with `ssh -T git@github.com`. The private half never leaves this machine; there is no
+server to deploy to, so it does not go into any secret. Copy the public key from the terminal
+rather than opening it in a Windows editor, which may rewrite the line endings.
 
 Ubuntu's filesystem has real permissions, so `chmod 600 ~/.ssh/id_ed25519` behaves normally and
 the `UNPROTECTED PRIVATE KEY FILE` error you would get on native Windows never appears.
@@ -592,7 +625,7 @@ Linux. Your operating system is a detail of your keyboard, not of the system you
 which is itself a decent argument for containers, and worth one sentence in the blog post.
 
 ---
----------------------------------------------HERE----------------------------------------------------------
+
 ## Before you start: what to settle first
 
 **Short answer: settle the schema before Weekend 1, sketch the API and let it evolve.**
@@ -638,21 +671,45 @@ still deciding what `prijs_per_eenheid` means at that point you have lost the ho
 ### Hour zero: prerequisites, done before the first weekend starts
 
 None of these are coding, all of them will block you, and each takes ten minutes when you are
-not also debugging something else. See
-[R5](#r5-weekend-1s-four-hours-assume-a-vps-that-already-exists).
+not also debugging something else. Everything here is free. See
+[R5](#r5-there-is-no-always-on-server).
 
 - [ ] **Your own machine set up** — [Setting up WSL2](#setting-up-wsl2-do-this-before-weekend-1),
       all seven steps, ending with its verification checklist. 60–90 minutes, and everything
       after it assumes you are typing into Ubuntu.
-- [ ] A VPS, with Docker and the Compose plugin installed — [Docker Engine install](https://docs.docker.com/engine/install/)
-- [ ] A domain, with an A record pointing at the VPS IP (DNS propagation is not instant; do
-      this first so it has settled by the time Caddy asks for a certificate)
-- [ ] An SSH keypair whose private half is in the repo's Actions secrets and whose public half
-      is in the VPS's `~/.ssh/authorized_keys` — [Using secrets in GitHub Actions](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)
-- [ ] `docker login ghcr.io` completed **on the VPS**, with a PAT that has `read:packages` —
-      [Working with the Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
-- [ ] A Gemini API key — [Gemini API quickstart](https://ai.google.dev/gemini-api/docs/quickstart)
-- [ ] Ports 80 and 443 open on the VPS firewall
+- [ ] **The repo on GitHub, with Actions enabled.** Public repos get unlimited Actions minutes;
+      a private repo gets 2,000 a month, which is plenty. The workflows request
+      `permissions: packages: write` themselves, so no token needs creating for CI to push to
+      GHCR. — [About billing for GitHub Actions](https://docs.github.com/en/billing/managing-billing-for-github-actions/about-billing-for-github-actions)
+- [ ] **A Gemini API key** from [Google AI Studio](https://aistudio.google.com/) → *Get API
+      key*. Put it in three places, never in the repo: your local `.env`; a **Codespaces
+      secret** named `GEMINI_API_KEY` (github.com → Settings → Codespaces → Secrets, with
+      access granted to this repo), which appears as an environment variable in every
+      Codespace; and a **repository Actions secret** of the same name, used only by the
+      nightly eval workflow. — [Gemini API quickstart](https://ai.google.dev/gemini-api/docs/quickstart) ·
+      [Codespaces secrets](https://docs.github.com/en/codespaces/managing-your-codespaces/managing-your-account-specific-secrets-for-github-codespaces) ·
+      [Using secrets in GitHub Actions](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)
+- [ ] **Codespaces guard rails.** At github.com → Settings → Billing, confirm the Codespaces
+      spending limit is **$0** (the default on personal accounts — it means you are stopped at
+      the free quota, never charged). At Settings → Codespaces, set the default idle timeout
+      (30 min is fine) and the retention period. — [About billing for GitHub Codespaces](https://docs.github.com/en/billing/managing-billing-for-github-codespaces/about-billing-for-github-codespaces)
+- [ ] **GHCR pull access from WSL**, so you can run CI's images locally. Reuse the GitHub CLI's
+      login instead of creating a token:
+
+      ```bash
+      gh auth refresh -h github.com -s read:packages
+      gh auth token | docker login ghcr.io -u <your-github-username> --password-stdin
+      ```
+
+      — [Working with the Container registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
+- [ ] **GHCR pull access from Codespaces.** Create a *classic* PAT with only `read:packages`
+      (Settings → Developer settings → Personal access tokens → Tokens (classic)), give it an
+      expiry, and store it as a Codespaces secret named `GHCR_PAT`. Inside a Codespace, log in
+      once and the credential persists for that Codespace:
+      `echo "$GHCR_PAT" | docker login ghcr.io -u "$GITHUB_USER" --password-stdin`.
+      *(Alternative: make the package public after the first push and skip both GHCR steps.)*
+
+**Not needed any more:** a VPS, a domain or DNS record, an SSH deploy key, firewall rules.
 
 ---
 
@@ -668,7 +725,6 @@ link to the finding that put them there.
 create table store (
   id                serial primary key,
   naam              text not null,
-  buurt             text,
   instagram_handle  text
 );
 
@@ -872,15 +928,15 @@ GET /deals?store_id=&basis_eenheid=kg&sort=price_per_unit&include_undated=false
 ### Weekend 1 — Deploy an empty app (8h)
 
 **First-timer's note:** No business logic ships this weekend, and that is deliberate. You are
-building the *road*, not the cargo. By Sunday night a stranger can curl a URL you own over
-HTTPS and get `{"status":"ok"}` back, and that response came from an image built by a robot
-from a commit hash. Nothing you write for the rest of the project will reach production by any
-other path. Expect this weekend to feel slow and unrewarding right up until the moment it
+building the *road*, not the cargo. By Sunday night a stranger can open a public HTTPS link to
+your Codespace and get `{"status":"ok"}` back, and that response came from an image built by a
+robot from a commit hash — an image CI already started and health-checked before you ever
+pulled it. Nothing you write for the rest of the project will be run by any other path. Expect this weekend to feel slow and unrewarding right up until the moment it
 works, and expect at least one hour to disappear into a single wrong character in a secret or
 a path — that hour is the whole reason you are doing it now, with fifteen lines of code, and
 not in week three with a service to debug at the same time.
 
-**First four hours: get a live URL with nothing in it.**
+**First four hours: get a verified image and a public URL with nothing in it.**
 
 - [ ] **FastAPI app with only `GET /health`** — and make it query the database once it exists
       (`select 1`), not just return a constant. A health check that only proves the Python
@@ -890,19 +946,23 @@ not in week three with a service to debug at the same time.
       slim stage two. Order the layers so `COPY requirements.txt` and the install come *before*
       `COPY src/`, or every one-line code change reinstalls every dependency and your deploy
       takes four minutes instead of forty seconds.
-- [ ] **`compose.yaml` with the API behind Caddy** — only Caddy publishes ports to the host
-      (80, 443). The API listens on the internal network, reachable by service name. Nothing
-      else should be exposed to the internet, and "expose the API port too, just for testing"
-      is how it stays exposed.
-- [ ] **GitHub Actions workflow:** build → push to GHCR tagged with the commit SHA → SSH to the
-      VPS → `docker compose pull && docker compose up -d`. `pull` is not optional: without it
-      `up -d` may see a locally cached tag and cheerfully restart the old code, producing the
-      most confusing possible bug — a green deploy that changes nothing.
-- [ ] **Verify with a `curl` against `/health` in the deploy step** — with a short retry loop,
-      since the container needs a couple of seconds. A deploy job that ends at "SSH command
-      exited 0" is not a deploy check; it tells you the *restart* was issued, not that anything
-      is serving. Without this you get green CI and a dead site, which is worse than a red
-      build because nothing tells you to look.
+- [ ] **`compose.yaml` with the API behind Caddy** — only Caddy publishes a port to the host
+      (`8080:80`). The API listens on the internal network, reachable by service name. A
+      Codespace port marked Public is open to anyone with the link, so "publish the API port
+      too, just for testing" is how it stays exposed.
+- [ ] **GitHub Actions workflow:** build → push to GHCR tagged with the commit SHA → a
+      **deploy-check job** that, on a fresh runner, does
+      `TAG=<sha> docker compose pull && docker compose up -d`. `pull` is not optional here or
+      anywhere you run the stack: without it `up -d` may see a locally cached tag and
+      cheerfully restart the old code, producing the most confusing possible bug — a "new
+      version" that is the old one.
+- [ ] **Verify with a `curl` against `/health` in the deploy-check job** — through Caddy, with
+      a short retry loop, since the containers need a few seconds. A job that ends at
+      "`up -d` exited 0" is not a check; it tells you the containers were *started*, not that
+      anything is serving. Without this you get green CI and an image that crash-loops the
+      moment you run it, which is worse than a red build because nothing tells you to look.
+- [ ] **Run the released image in a Codespace** with the Caddy port set to Public, and open
+      `/health` from your phone.
 
 Doing this before any business logic is the decision that makes the project work. You debug the
 missing secret and the wrong base image while the app is fifteen lines, and every commit for
@@ -929,12 +989,13 @@ the next three weekends goes through a pipeline that already works.
       with `condition: service_completed_successfully` (see
       [R6](#r6-nobody-runs-alembic-upgrade-head-in-production)). The alternatives are worse:
       running migrations from the API's startup event races between replicas and couples schema
-      changes to boot time; running them by hand over SSH is the manual step the whole pipeline
-      exists to eliminate, and it is the step people forget at 11pm.
+      changes to boot time; running them by hand with `docker compose exec` is the manual step
+      the whole pipeline exists to eliminate, and it is the step people forget at 11pm.
 
-**Budget note:** four hours for a first VPS pipeline is optimistic if the box, SSH key, DNS
-record and GHCR pull token are not already in place. Do that setup *before* the weekend starts
-and it is achievable. See [R5](#r5-weekend-1s-four-hours-assume-a-vps-that-already-exists).
+**Budget note:** four hours is achievable because there is no server to provision — but only
+if the Gemini key, the Codespaces secrets and GHCR pull access are already in place. Do
+[Hour zero](#hour-zero-prerequisites-done-before-the-first-weekend-starts) *before* the weekend
+starts. See [R5](#r5-there-is-no-always-on-server).
 
 #### How to actually do this — Weekend 1, hours 1–4
 
@@ -959,43 +1020,96 @@ If the build is slow on every code change, your layer order is wrong: `COPY pypr
 and the install must come *before* `COPY src/`.
 
 **4. Compose, locally (30 min).** `compose.yaml` with `api` and `caddy`. Only Caddy publishes
-ports. Test with `docker compose up` and curl `localhost`.
+a port: `ports: ["8080:80"]`. The `api` service gets both `build: .` and
+`image: ghcr.io/<you>/flyer:${TAG:-dev}`, so the same file builds locally and pulls CI's image
+by SHA. The `Caddyfile` for now:
+
+```caddy
+:80 {
+    reverse_proxy api:8000
+}
+```
+
+`:80` rather than a domain means plain HTTP inside the stack and no certificate attempt —
+HTTPS comes from Codespaces' port forwarding. Test with `docker compose up --build` and
+`curl localhost:8080/health`.
 → [Compose file reference](https://docs.docker.com/reference/compose-file/) ·
 [Caddy reverse proxy quick-start](https://caddyserver.com/docs/quick-starts/reverse-proxy)
 
-**5. Get it onto the VPS by hand, once (30 min).** Copy `compose.yaml` and the `Caddyfile` up
-with `scp`, `ssh` in, `docker compose up -d`, and visit your domain. *(If a container exits
-instantly with `exec format error` or `not found`, that is CRLF line endings, not a broken
-image — see [step 7 of the WSL setup](#step-7--fix-line-endings-for-good-5-min).)*
-**Do this manually before automating it.** If you automate first, a failure could be the workflow, the secrets, the
-server, DNS or the certificate, and you will not know which. Doing it by hand once eliminates
-four of those five.
+**5. Run it in a Codespace by hand, once (30 min).** Add `.devcontainer/devcontainer.json`
+so every Codespace has Docker and knows about the port:
 
-**6. Build and push in CI (45 min).** A workflow on push to `main` using `docker/login-action`
-→ `docker/metadata-action` → `docker/build-push-action`, tagged `type=sha`. Check the package
-appears under the repo's Packages tab.
+```json
+{
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "features": { "ghcr.io/devcontainers/features/docker-in-docker:2": {} },
+  "forwardPorts": [8080],
+  "portsAttributes": { "8080": { "label": "caddy" } }
+}
+```
+
+Push it, then on GitHub: **Code → Codespaces → Create codespace on main** (2-core). In its
+terminal, `docker compose up -d --build`. Open the **Ports** tab, right-click 8080 →
+**Port visibility → Public**, and open `https://<codespace-name>-8080.app.github.dev/health`
+from your phone. *(If a container exits instantly with `exec format error` or `not found`,
+that is CRLF line endings, not a broken image — see
+[step 7 of the WSL setup](#step-7--fix-line-endings-for-good-5-min).)*
+**Do this manually before automating it.** If you automate first, a failure could be the
+workflow, the registry auth, the compose file, the image or the port forwarding, and you will
+not know which. Doing it by hand once eliminates most of those.
+→ [Introduction to dev containers](https://docs.github.com/en/codespaces/setting-up-your-project-for-codespaces/adding-a-dev-container-configuration/introduction-to-dev-containers) ·
+[Forwarding ports in your codespace](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace) ·
+[docker-in-docker feature](https://github.com/devcontainers/features/tree/main/src/docker-in-docker)
+
+**6. Build and push in CI (45 min).** A workflow on push to `main` with
+`permissions: {contents: read, packages: write}`, using `docker/login-action` (with
+`${{ secrets.GITHUB_TOKEN }}` — no PAT needed in CI) → `docker/metadata-action` →
+`docker/build-push-action`. Tag with `type=sha,format=long,prefix=` so the tag is exactly
+`github.sha`; the default `type=sha` produces `sha-a1b2c3d`, which will not match the `TAG` you
+pass later. Check the package appears under the repo's Packages tab.
 → [build-push-action](https://github.com/docker/build-push-action) ·
 [metadata-action](https://github.com/docker/metadata-action) ·
 [GHCR](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
 
-**7. Deploy from CI (45 min).** Add an `appleboy/ssh-action` step running
-`docker compose pull && docker compose up -d`. Pass the image tag through as an environment
-variable that `compose.yaml` interpolates: `image: ghcr.io/you/flyer:${TAG}`.
-→ [ssh-action](https://github.com/appleboy/ssh-action) ·
-[Compose variable interpolation](https://docs.docker.com/reference/compose-file/interpolation/)
+**7. The deploy-check job (45 min).** A second job with `needs: build`, on `ubuntu-latest`
+(Docker and Compose are preinstalled). Log in to GHCR again, then:
 
-**8. Verify in the deploy step (20 min).** After the SSH step, a retry loop:
+```bash
+export TAG=${{ github.sha }}
+docker compose pull
+docker compose up -d --no-build
+```
+
+`--no-build` matters: without it a missing image would silently be rebuilt from source and
+the check would prove nothing about what is in the registry. Any variable compose requires —
+`GEMINI_API_KEY` included — set in the job's `env:` with a dummy value; `/health` must not
+need a real key.
+→ [Compose variable interpolation](https://docs.docker.com/reference/compose-file/interpolation/)
+
+**8. Verify in the deploy-check job (20 min).** After `up -d`, a retry loop through Caddy:
 
 ```bash
 for i in $(seq 1 10); do
-  curl -fsS https://your-domain/health && exit 0
+  curl -fsS http://localhost:8080/health && exit 0
   sleep 3
 done
+docker compose logs     # so a red run shows *why*
 exit 1
 ```
 
 Then deliberately break something — return a 500 from `/health` — and confirm the workflow
 goes red. A check you have never seen fail is not a check.
+
+**Running a released version**, from now on, locally or in a Codespace, is always the same:
+
+```bash
+git pull
+export TAG=$(git rev-parse HEAD)     # only once that commit's workflow is green
+docker compose pull
+docker compose up -d --no-build
+```
+
+and rollback is the same with `export TAG=<previous green SHA>`.
 
 #### How to actually do this — Weekend 1, hours 5–8
 
@@ -1025,8 +1139,10 @@ your laptop can never be.
 
 **13. Migrations on deploy (30 min).** A one-shot `migrate` service in compose:
 `restart: "no"`, command `alembic upgrade head`, and on the API
-`depends_on: {migrate: {condition: service_completed_successfully}}`. Verify by adding a
-throwaway nullable column, deploying, and confirming it appears in production without you
+`depends_on: {migrate: {condition: service_completed_successfully}}`. The deploy-check job now
+exercises it on an empty database every run. Verify it against a database *with data in it* by
+adding a throwaway nullable column, pushing, waiting for green, then running the new SHA in
+your Codespace (the release command above) and confirming the column appears without you
 touching psql. Then remove it in a second migration — that round trip is the whole skill.
 
 ### Weekend 2 — The actual service (8h)
@@ -1260,9 +1376,25 @@ selector. Use `column_config` to format the price columns.
 the environment, or cut it.
 → [Streamlit secrets management](https://docs.streamlit.io/develop/concepts/connections/secrets-management)
 
-**5. Dashboard into compose (30 min).** A second Dockerfile and service; Caddy routes a
-subpath or subdomain to it. The dashboard reaches the API by service name over the internal
-network, so its base URL is `http://api:8000`, not your public domain.
+**5. Dashboard into compose (30 min).** A second Dockerfile and service, pushed to GHCR and
+started by the deploy-check job like the API. Caddy routes a subpath to it — a Codespace gives
+you one URL per port, and only Caddy's is forwarded, so subdomains are not available:
+
+```caddy
+:80 {
+    handle /dashboard* {
+        reverse_proxy dashboard:8501
+    }
+    handle {
+        reverse_proxy api:8000
+    }
+}
+```
+
+Start Streamlit with `--server.baseUrlPath=dashboard` so its asset and websocket URLs match;
+Caddy proxies the websocket without extra config. The API stays at the root, so `/health` and
+the deploy check do not move. The dashboard reaches the API by service name over the internal
+network, so its base URL is `http://api:8000`, not the Codespace URL.
 
 **6. The numbers (3h).** Two SQL queries against `post` for cost and latency; run the external
 test and count price exact-match, product recall, and hallucinated deals against the labels;
@@ -1366,7 +1498,8 @@ of accuracy. The annotated flyer is the honest figure; crops are a convenience.
 **Do not write "I built a grocery price tracker."** That post exists a hundred times over and
 it is about the wrong thing.
 
-Write: *shipping a small LLM extraction service with a real deploy pipeline.* The groceries
+Write: *shipping a small LLM extraction service with a real build-and-verify pipeline — on
+GitHub's free tier.* The groceries
 are the example, not the subject. Rough shape:
 
 1. The problem in two paragraphs — local stores post deals to Instagram, aggregators only
@@ -1380,8 +1513,9 @@ are the example, not the subject. Rough shape:
    that costs you
 5. **Why `alembic upgrade head` belongs in CI** — the migration that works locally and breaks
    on a clean database
-6. **Tagging images by commit SHA**, so rollback is editing one line in compose — and why that
-   only holds if your migrations are additive
+6. **Tagging images by commit SHA**, so rollback is changing one variable — and why that
+   only holds if your migrations are additive. Say plainly that it runs on demand in a
+   Codespace, not 24/7, and that moving it to a VPS changes a few lines in three files, not the design
 7. What got cut and why: no scraping, no price history yet, no normalisation
 8. **Screenshot of the annotated flyer** — the model's answer beside the pixels it read it
    from. This is the strongest single image the project produces, and it does more for the
@@ -1420,7 +1554,7 @@ dashboard which is quietly wrong, and one made the headline feature impossible.
 | R12 half-Dutch naming | **[folded in]** — English across the API boundary |
 | R14 untrusted coordinates | **[folded in]** — `clean_bbox` at write time + DB constraints |
 | R1 BackgroundTasks executor | **[live risk]** — jobs die on deploy; sweeper required |
-| R5 VPS prerequisites | **[live risk]** — see [Hour zero](#hour-zero-prerequisites-done-before-the-first-weekend-starts) |
+| R5 no always-on server | **[live risk]** — Codespace idles, link is temporary, data lives in one Codespace |
 | R6 migrations in production | **[live risk]** — the `migrate` service; additive migrations only |
 | R11 system tab leaks | **[live risk]** — sanitise `fout`, gate the tab |
 | R13 no slack in 24h | **[live risk]** — the pre-committed cut order |
@@ -1482,8 +1616,8 @@ The 202-and-poll API contract is correct and genuinely transferable. `Background
 thing that runs the job is not what production model serving uses, and the plan overstates it
 as "exactly how". Two real consequences:
 
-- **Jobs die with the process.** A deploy — which now happens on every merge — kills any
-  in-flight extraction, and its `post` row stays `nieuw` forever with no retry. At one upload a
+- **Jobs die with the process.** Running a new tag, or a Codespace stopping after its idle
+  timeout, kills any in-flight extraction, and its `post` row stays `nieuw` forever with no retry. At one upload a
   day this is survivable; leaving it undocumented is not.
 - **The async footgun.** If you write `async def extract(...)`, FastAPI runs it *on the event
   loop*, and the blocking `google-genai` call freezes the entire app for the several seconds it
@@ -1496,23 +1630,42 @@ startup that marks any `nieuw` post older than 10 minutes as `mislukt` with
 `fout = 'verwerking onderbroken'`. That turns an invisible stuck state into a visible failed
 one, which is the same argument that justifies the `fout` column in the first place.
 
-### R5. Weekend 1's four hours assume a VPS that already exists
+### R5. There is no always-on server
 
-The first four hours are "get a live URL", but the plan never mentions the box, TLS, or how the
-VPS authenticates to GHCR. Three specific gaps:
+*(Originally "Weekend 1's four hours assume a VPS that already exists". The VPS was dropped on
+2026-09-13 in favour of GitHub's free tier; this finding now records what that costs.)*
 
-- **No reverse proxy or TLS.** `/health` and an API key over plain HTTP. Added to the stack
-  table: **Caddy**, which gets you automatic Let's Encrypt certificates from a two-line
-  `Caddyfile`. Cheapest correct thing available.
-- **GHCR pull auth.** A private GHCR image needs `docker login ghcr.io` on the VPS with a PAT
-  (`read:packages`). Do it once by hand before Weekend 1, or the deploy fails on `pull` in a
-  way that looks like a compose problem.
-- **`up -d` without `pull`.** `docker compose up -d` will happily keep running the old image if
-  the tag resolves locally. Always `docker compose pull && docker compose up -d`.
+"Deploy" in this plan means two things, and GitHub covers both for free: the **deploy check**
+(CI starts the released images on a fresh runner and `/health` must answer) and **running it**
+(a Codespace pulls the same images by SHA and exposes Caddy on a public HTTPS link). What is
+genuinely lost, and what to do about each:
 
-**Fix:** treat "VPS provisioned, DNS A record pointing at it, SSH key added as a repo secret,
-`docker login ghcr.io` done" as prerequisites completed *before hour zero*, not as part of the
-8 hours.
+- **It is only up while a Codespace is running.** It stops after the idle timeout, and the free
+  quota is ~60 hours a month on a 2-core machine. Fine for building, demos and the blog-post
+  screenshots; not a service anyone can rely on. Say so in the README and the post.
+- **The URL is not yours.** It is `<codespace-name>-8080.app.github.dev`, it changes if you
+  create a new Codespace, and a Public port is reachable by anyone who has the link. Keep the
+  API key on write endpoints, keep the system tab gated (R11), and set the port back to Private
+  when you are not demoing.
+- **The data lives in one Codespace.** Postgres's volume and the uploaded images sit on that
+  Codespace's disk. Stopping keeps them; *deleting* the Codespace — including automatic
+  deletion after the retention period — loses them. Before deleting, or once a weekend,
+  `docker compose exec db pg_dump -U flyer flyer > backup.sql` and copy it (and the upload
+  volume) out. The ground-truth fixtures are in git, so re-uploading the 15 flyers is the
+  worst case, not a disaster.
+- **No real TLS or DNS practice.** GitHub terminates HTTPS, so you never configure a
+  certificate. That is the part of a VPS deploy this plan no longer teaches.
+- **GHCR pull auth still matters.** A private image needs `docker login ghcr.io` in each place
+  that pulls — in CI via `GITHUB_TOKEN`, locally via `gh auth token`, in a Codespace via the
+  `GHCR_PAT` secret. Missing it fails on `pull` in a way that looks like a compose problem.
+- **`up -d` without `pull`.** Unchanged: `docker compose up -d` will happily keep running the
+  old image if the tag resolves locally. Always `pull` first, and `--no-build`.
+
+**Moving to a VPS later** is additive, because the unit of deployment is already
+`compose.yaml` + an image tag: rent a box and install Docker, point a DNS A record at it, change
+the Caddyfile's `:80` to your domain and publish `80:80` and `443:443`, and add one job after
+the deploy check that SSHes in (`appleboy/ssh-action`) to run the same release command. Nothing
+in the application, the images or the compose services changes.
 
 ### R6. Nobody runs `alembic upgrade head` in production
 
@@ -1677,8 +1830,8 @@ avoid.
 
 ### R13. The 24-hour estimate has no slack — name the cut line now
 
-Every hour is allocated, and Weekend 1 is the one most likely to overrun (first VPS pipeline,
-TLS, GHCR auth, and now the migrate service). Deciding what to drop *while* overrunning is how a
+Every hour is allocated, and Weekend 1 is the one most likely to overrun (first build-and-verify
+pipeline, GHCR auth in three places, Codespaces, and now the migrate service). Deciding what to drop *while* overrunning is how a
 three-weekend project becomes a four-month one.
 
 **Pre-committed cut order**, first to go at the top:
@@ -1689,7 +1842,8 @@ three-weekend project becomes a four-month one.
    half-hour you can give back. Cut the *tab* only if you must, and only after this.
 3. The Batch API row in the cost table — a nice-to-have third data point
 4. `GET /stores` as an endpoint — hardcode the store list in the dashboard
-5. **Never cut:** the deploy pipeline, `alembic upgrade head` in CI, or the measurement table.
+5. **Never cut:** the build-and-verify pipeline (including the deploy-check job),
+   `alembic upgrade head` in CI, or the measurement table.
    Those three are the entire point of the project.
 
 The annotated flyer adds roughly 1.5 hours across Weekends 2 and 3 (box storage and the
@@ -1799,8 +1953,16 @@ Page titles are given alongside URLs so a moved doc stays findable.
 - `docker/build-push-action` — https://github.com/docker/build-push-action
 - `docker/metadata-action` (SHA tagging, done properly) — https://github.com/docker/metadata-action
 - *Using secrets in GitHub Actions* — https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions
-- *Using environments for deployment* (a manual gate on prod, if you want one) — https://docs.github.com/en/actions/deployment/targeting-different-environments/using-environments-for-deployment
-- `appleboy/ssh-action` — https://github.com/appleboy/ssh-action
+- *About billing for GitHub Actions* (free minutes) — https://docs.github.com/en/billing/managing-billing-for-github-actions/about-billing-for-github-actions
+- `appleboy/ssh-action` (only if you later move to a VPS — see R5) — https://github.com/appleboy/ssh-action
+
+**Codespaces (hosting)**
+
+- *Introduction to dev containers* — https://docs.github.com/en/codespaces/setting-up-your-project-for-codespaces/adding-a-dev-container-configuration/introduction-to-dev-containers
+- *Forwarding ports in your codespace* (Public visibility, the `app.github.dev` URL) — https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace
+- *Managing your account-specific secrets for GitHub Codespaces* — https://docs.github.com/en/codespaces/managing-your-codespaces/managing-your-account-specific-secrets-for-github-codespaces
+- *About billing for GitHub Codespaces* (free quota, spending limit) — https://docs.github.com/en/billing/managing-billing-for-github-codespaces/about-billing-for-github-codespaces
+- Dev container feature *docker-in-docker* — https://github.com/devcontainers/features/tree/main/src/docker-in-docker
 
 **Tooling and tests**
 
@@ -1856,7 +2018,7 @@ delete it too — "a repo someone can read in ten minutes" is a stated goal.
 
 | Path | Change |
 | --- | --- |
-| `README.md` | **Rewrite completely.** It currently promises alerts, price history, normalisation, an Instagram scraper and an 11-step plan — every one of which is now explicitly out of scope. It is the front door for the blog post; a README describing a product you did not build undoes exactly the credibility the n=15 honesty was meant to buy. New README: what it is, the live URL, the cost/accuracy table, `docker compose up`, and the cut list. |
+| `README.md` | **Rewrite completely.** It currently promises alerts, price history, normalisation, an Instagram scraper and an 11-step plan — every one of which is now explicitly out of scope. It is the front door for the blog post; a README describing a product you did not build undoes exactly the credibility the n=15 honesty was meant to buy. New README: what it is, how to run a released version (locally or in a Codespace, and that it is on-demand rather than always up), the cost/accuracy table, `docker compose up`, and the cut list. |
 | `requirements.txt` | **Split three ways.** `requirements.txt` (runtime: `fastapi`, `uvicorn[standard]`, `sqlalchemy>=2`, `alembic`, `psycopg[binary]`, `python-multipart`, `pydantic>=2`, `google-genai`, `python-dotenv`, `Pillow`). `requirements-dev.txt` (`pytest`, `pytest-asyncio`, `httpx`, `ruff`, `mypy`, `ipykernel`). `requirements-ocr.txt` (`paddlepaddle`, `paddleocr`, `opencv-python`) — Weekend 3 only, local venv only, **never in the Docker image** (they install cleanly in WSL, which they do not on native Windows). Drop `black`, `pylint` and `isort` entirely: CI runs ruff, which replaces all three. `streamlit`, `pandas` and `requests`/`httpx` belong to the dashboard image, not the API image — and so does the box *drawing*. `Pillow` is needed in both: the API opens uploads to validate them, the dashboard draws on them. |
 | `tests/conftest.py` | The `sys.path.insert` hack goes away. Add a `pyproject.toml` with a real package (`src/flyer/…`, `pip install -e .`) — you need a proper package for the Docker build regardless, so this is not extra work. Imports become `from flyer.extraction import client`, and the bare `from schemas import FlyerExtraction` inside `client.py` stops being a landmine. |
 | `pytest.ini` | Fold into `pyproject.toml` under `[tool.pytest.ini_options]`, and register the marker: `markers = ["external: hits the real Gemini API"]` with `addopts = "-m 'not external'"`, so the paid tests never run by accident. |
@@ -1876,12 +2038,15 @@ delete it too — "a repo someone can read in ten minutes" is a stated goal.
   break a Linux container. See [WSL setup step 7](#step-7--fix-line-endings-for-good-5-min).
 - `pyproject.toml` — package metadata plus ruff, mypy and pytest config
 - `Dockerfile` (multi-stage, non-root) and `Dockerfile.dashboard`
-- `compose.yaml` — `caddy`, `api`, `migrate`, `db`, `dashboard`
-- `Caddyfile`
+- `compose.yaml` — `caddy`, `api`, `migrate`, `db`, `dashboard`; only Caddy publishes a port
+  (`8080:80`); images named `ghcr.io/<you>/…:${TAG:-dev}`
+- `Caddyfile` — `:80`, `/dashboard*` to Streamlit, everything else to the API
+- `.devcontainer/devcontainer.json` — Python image, docker-in-docker feature, port 8080 forwarded
 - `alembic/` with one initial migration matching the amended schema
 - `.github/workflows/ci.yml` — ruff, mypy, pytest, `alembic upgrade head` against a Postgres
   service container
-- `.github/workflows/deploy.yml` — build, push to GHCR by SHA, SSH, pull, up, curl `/health`
+- `.github/workflows/deploy.yml` — build, push to GHCR by full SHA, then a deploy-check job on
+  the runner: pull, `up -d --no-build`, curl `/health` through Caddy, dump logs on failure
 - `.github/workflows/nightly-eval.yml` — the `external`-marked test, on a schedule and on
   `workflow_dispatch`
 - `.env.example` — every variable named, no values. Config is the single thing most likely to
@@ -1899,8 +2064,11 @@ arrived at.
 
 ## Definition of done
 
-- [ ] `https://<your-domain>/health` returns 200 and reports the database as reachable
-- [ ] A push to `main` deploys with no manual steps, and a failing `/health` fails the workflow
+- [ ] A push to `main` builds and pushes the images by SHA and runs the deploy check with no
+      manual steps, and a failing `/health` fails the workflow
+- [ ] In a Codespace, the release command for a green SHA serves
+      `https://<codespace-name>-8080.app.github.dev/health` with 200, reporting the database as
+      reachable, and `/dashboard` loads over the same link
 - [ ] CI is green: ruff, mypy, pytest, `alembic upgrade head` on a clean database
 - [ ] 15 flyers uploaded through the API; the dashboard shows current deals per store, sorted
       within one `basis_eenheid`, nulls last
