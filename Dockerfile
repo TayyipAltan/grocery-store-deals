@@ -10,7 +10,6 @@ FROM python:3.12-slim
 WORKDIR /app
 RUN useradd --create-home appuser
 COPY --from=builder /app/.venv /app/.venv
-COPY --from=builder /app/src/ /app/src/
 ENV PATH="/app/.venv/bin:$PATH"
 USER appuser
 EXPOSE 8000
