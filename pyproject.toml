@@ -36,14 +36,20 @@ ocr = [
 
 [dependency-groups]
 dev = [
-    "black>=26.5.1",
     "httpx",
     "ipykernel>=7.4.0",
-    "isort>=9.0.2",
-    "pylint>=4.1.1",
+    "mypy>=2.4.1",
     "pytest>=9.1.1",
+    "ruff>=0.17.6",
 ]
 
+[tool.pytest]
+testpaths = ["tests"]
+addopts = ["-m", "not external"]
+markers = [
+    "external: calls a paid or remote API (Gemini); run explicitly with -m external",
+]
+strict_markers = true
 
 [build-system]
 requires = ["uv_build>=0.12.22,<0.13.0"]
