@@ -63,7 +63,7 @@ jobs:
 
       - name: check health, with retries
         run: |
-          curl --fail --retry 15 --retry-delay 2 --retry-all-errors
+          curl --fail --retry 15 --retry-delay 2 --retry-all-errors \
           http://localhost:8080/health
 
       - name: if something failed, docker compose logs
