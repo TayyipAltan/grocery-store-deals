@@ -2,6 +2,7 @@ services:
   api:
     build: .
     image: ghcr.io/tayyipaltan/grocery-store-deals:${TAG:-dev}
+    restart: unless-stopped
   db:
     image: postgres:17
     environment:
@@ -14,10 +15,12 @@ services:
       test: ["CMD-SHELL", "pg_isready -U deals -d deals"]
       interval: 2s
       retries: 15
+    restart: unless-stopped
   caddy:
     image: caddy:2
     ports: ["8080:80"]
     volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro]
     depends_on: [api]
+    restart: unless-stopped
 volumes:
   pgdata:
