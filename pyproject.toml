@@ -1,0 +1,57 @@
+[project]
+name = "grocery-store-deals"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Tayyip Altan", email = "tayyip-altan@hotmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.0",
+    "fastapi>=0.143.0",
+    "google-genai>=2.27.0",
+    "pillow>=12.3.0",
+    "psycopg[binary]>=3.3.6",
+    "pydantic>=2",
+    "python-dotenv>=1.2.4",
+    "python-multipart",
+    "sqlalchemy>=2.1.3",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[project.optional-dependencies]
+# Dashboard image only (plan: drawing and tables live there, not in the API)
+dashboard = [
+    "matplotlib>=3.11.2",
+    "pandas>=3.0.6",
+]
+# Weekend 3 experiments, local venv only -- never in a Docker image
+ocr = [
+    "numpy>=2.5.3",
+    "opencv-python>=5.0.0.93",
+    "paddleocr>=3.4.1",
+    "paddlepaddle>=3.3.1",
+]
+
+[dependency-groups]
+dev = [
+    "httpx",
+    "ipykernel>=7.4.0",
+    "mypy>=2.4.1",
+    "pytest>=9.1.1",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest]
+testpaths = ["tests"]
+addopts = ["-m", "not external"]
+markers = [
+    "external: calls a paid or remote API (Gemini); run explicitly with -m external",
+]
+strict_markers = true
+
+[build-system]
+requires = ["uv_build>=0.12.22,<0.13.0"]
+build-backend = "uv_build"
+

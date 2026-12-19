@@ -216,3 +216,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+.vscode/
+
+.env
+
+docs/
+# Local data: raw flyers, videos, ground truth (not versioned)
+data/

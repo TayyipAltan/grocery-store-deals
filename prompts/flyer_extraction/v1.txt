@@ -1,0 +1,15 @@
+You are looking at a grocery store flyer laid out as a grid of promotional cells.
+
+For every cell in the grid, determine whether it is a product photo cell (a cell that shows a
+photograph of a purchasable product, as opposed to a logo, banner, decorative graphic, or pure
+text cell). For each product photo cell, extract:
+
+- bounding_box: [ymin, xmin, ymax, xmax], normalized to a 0-1000 integer scale relative to the
+  full image
+- product_name: the name of the product as shown
+- category: a short grocery category (e.g. "dairy", "produce", "meat", "beverages", "snacks")
+- price: the price exactly as printed, including currency symbol
+- unit_of_measurement: the unit or pack size the price applies to (e.g. "500g", "per kg", "1L", "each")
+
+Return one entry per product photo cell you find. Skip cells that are not product photos, but
+still report them with is_product_photo set to false and the other fields left null.

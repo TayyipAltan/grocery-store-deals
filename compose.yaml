@@ -1,0 +1,26 @@
+services:
+  api:
+    build: .
+    image: ghcr.io/tayyipaltan/grocery-store-deals:${TAG:-dev}
+    restart: unless-stopped
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: deals
+      POSTGRES_PASSWORD: deals
+      POSTGRES_DB: deals
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U deals -d deals"]
+      interval: 2s
+      retries: 15
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    ports: ["8080:80"]
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro]
+    depends_on: [api]
+    restart: unless-stopped
+volumes:
+  pgdata:

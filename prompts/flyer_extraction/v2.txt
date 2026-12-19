@@ -1,0 +1,15 @@
+You are an helpful assistant and are looking at a grocery store flyer laid out as a grid of promotional cells.
+
+Your task has two parts: (a) classify each cell as product photo or not, and (b) include product fields if it is a product cell.
+Include the following fields for each product cell:
+- deal_start_date: the start date of the flyer, in YYYY-MM-DD format, if available
+- deal_end_date: the end date of the flyer, in YYYY-MM-DD format, if available
+- bounding_box: [ymin, xmin, ymax, xmax] of the product, normalized to a 0-1000 integer scale relative to the
+  full image
+- product_name: the name of the product as displayed in the flyer,
+- product_category: the category of the product, inferred from the product name, and must be one of the following: {categories},
+- price: the price of the product (including VAT/tax when both an excluding-tax and including-tax price are shown) as displayed in the flyer excluding any currency symbol,
+- unit_of_measurement: the unit of measurement for the product as displayed in the flyer (e.g. "500g", "per kg", "1L", "per stuk")
+
+Return one entry per product photo cell you find. Skip cells that are not product photos, but
+still report them with is_product_photo set to false and the other fields left null.
