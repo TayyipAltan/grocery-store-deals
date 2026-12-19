@@ -2,7 +2,7 @@ name: release
 
 on:
   push:
-    branches: [main]
+    branches: [main, test/deploy-check]
 
 permissions:
   contents: read
@@ -12,13 +12,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Show what Github tells us
-        run: |
-          echo "sha: ${{ github.sha }}"
-          echo "actor: ${{ github.actor }}"
-          echo "ref: ${{ github.ref }}"
-          echo "repo: ${{ github.repository }}"
-
       - name: Get the code
         uses: actions/checkout@v7
 
@@ -45,3 +38,34 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+  
+  deploy-check:
+    needs: build
+    runs-on: ubuntu-latest
+    env: 
+      TAG: ${{ github.sha }}
+    steps:
+      - name: check out the code
+        uses: actions/checkout@v7
+
+      - name: log into ghcr
+        uses: docker/login-action@v4
+        with: 
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull docker image
+        run: docker pull ghcr.io/tayyipaltan/grocery-store-deals:$TAG
+
+      - name: Start up the container
+        run: docker compose up -d --no-build
+
+      - name: check health, with retries
+        run: |
+          curl --fail --retry 15 --retry-delay 2 --retry-all-errors
+          http://localhost:8080/health
+
+      - name: if something failed, docker compose logs
+        if: failure()
+        run: docker compose logs
