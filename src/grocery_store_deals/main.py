@@ -1,7 +1,7 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 
 app = FastAPI()
 
 @app.get("/health")
 async def health():
-    raise HTTPException(status_code=500)
+    return {"status": "ok"}
