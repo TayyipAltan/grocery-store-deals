@@ -1,19 +1,14 @@
 #%%
-import os
 import json
-
+import time
 from pathlib import Path
 
-from google.genai import errors
-import time
-
-from PIL import Image
-
-from schemas import FlyerExtraction, ProductCategory
-from helper_functions import load_prompt
-from viz import draw_product_cells, crop_product
 from client import generate_response
-
+from google.genai import errors
+from helper_functions import load_prompt
+from PIL import Image
+from schemas import FlyerExtraction, ProductCategory
+from viz import crop_product, draw_product_cells
 
 IMAGE_FOLDER = Path('../../data/test')
 

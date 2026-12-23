@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push: 
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+
+    services: 
+        db: 
+            image: postgres:17
+            env:
+                POSTGRES_USER: deals
+                POSTGRES_PASSWORD: deals
+                POSTGRES_DB: deals
+            ports: 
+                - 5432:5432
+            options: >-
+                --health-cmd pg_isready
+                --health-interval 2s
+                --health-timeout 5s
+                --health-retries 15
+
+    env:
+        DATABASE_URL: postgresql+psycopg://deals:deals@localhost:5432/deals
+    
+    steps:
+        - name: Get the code
+          uses: actions/checkout@v7
+
+        - name: install uv
+          uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+        - name: install dependencies locked
+          run: uv sync --locked
+
+        - name: run ruff
+          run: uv run ruff check src
+
+        - name: run mypy
+          run: uv run mypy src
+
+        - name: alembic upgrade head
+          run: uv run alembic upgrade head
+
+        - name: pytest
+          run: uv run pytest -rs

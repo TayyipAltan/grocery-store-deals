@@ -1,13 +1,12 @@
 import os
-
 from decimal import Decimal
 
-from dotenv import load_dotenv
 import psycopg
 import pytest
+from dotenv import load_dotenv
 
 load_dotenv()
-DATABASE_URL = os.environ["DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://")
+DATABASE_URL = os.environ.get("DATABASE_URL", "").replace("postgresql+psycopg://", "postgresql://")
 
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="DATABASE_URL not set")
 
@@ -40,7 +39,7 @@ def insert_deal(conn, post_id, prijs):
         return cur.fetchone()[0]
 
 
-@pytest.mark.parametrize("prijs", [Decimal("0"), Decimal("-10.00")])
+@pytest.mark.parametrize("prijs", [Decimal(0), Decimal("-10.00")])
 def test_rejects_non_positive_price(db_connection, post_id, prijs):
     with pytest.raises(psycopg.errors.CheckViolation, match="deal_prijs_positive"):
         insert_deal(db_connection, post_id, prijs)

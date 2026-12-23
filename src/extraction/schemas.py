@@ -1,9 +1,8 @@
 from datetime import date
-from typing import Optional
+from enum import Enum
 
 from pydantic import BaseModel, field_serializer
 
-from enum import Enum
 
 class ProductCategory(str, Enum):
     produce = "produce"
@@ -32,20 +31,20 @@ class ProductCategory(str, Enum):
 
 class Product(BaseModel):
     is_product_photo: bool
-    bounding_box: Optional[list[int]] = None
-    product_name: Optional[str] = None
-    product_category: Optional[ProductCategory] = None
-    price: Optional[str] = None
-    unit_of_measurement: Optional[str] = None
+    bounding_box: list[int] | None = None
+    product_name: str | None = None
+    product_category: ProductCategory | None = None
+    price: str | None = None
+    unit_of_measurement: str | None = None
 
 
 class FlyerExtraction(BaseModel):
-    deal_start_date: Optional[date] = None
-    deal_end_date: Optional[date] = None
+    deal_start_date: date | None = None
+    deal_end_date: date | None = None
     products: list[Product]
 
     @field_serializer("deal_start_date", "deal_end_date")
-    def serialze_dates(self, value: Optional[date]) -> Optional[str]:
+    def serialze_dates(self, value: date | None) -> str | None:
         if value is None:
             return None
         return value.strftime("%d-%m-%Y")

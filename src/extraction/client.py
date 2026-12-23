@@ -1,15 +1,10 @@
 import os
 
-from pydantic import BaseModel
-
-import json
-
-from PIL import Image
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
-
-from schemas import FlyerExtraction
+from PIL import Image
+from pydantic import BaseModel
 
 load_dotenv()
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])

@@ -1,8 +1,8 @@
-from PIL import Image
-from matplotlib.patches import Rectangle
 import matplotlib.pyplot as plt
-
+from matplotlib.patches import Rectangle
+from PIL import Image
 from schemas import Product
+
 
 def denormalize_bbox(bbox, img_width, img_height):
     """Gemini bboxes are [ymin, xmin, ymax, xmax] on a 0-1000 scale."""
