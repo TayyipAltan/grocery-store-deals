@@ -55,3 +55,6 @@ strict_markers = true
 requires = ["uv_build>=0.12.22,<0.13.0"]
 build-backend = "uv_build"
 
+# Temporary since extraction will be rewritten later on
+[tool.mypy]
+exclude = ["src/extraction/"]
