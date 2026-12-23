@@ -16,7 +16,7 @@ def denormalize_bbox(bbox, img_width, img_height):
 
 
 def draw_product_cells(img, products):
-    fig, ax = plt.subplots(figsize=(12, 12))
+    _fig, ax = plt.subplots(figsize=(12, 12))
     ax.imshow(img)
 
     for product in products:
@@ -26,7 +26,7 @@ def draw_product_cells(img, products):
         rect = Rectangle((x0, y0), x1 - x0, y1 - y0, edgecolor='red', facecolor='none', linewidth=2)
         ax.add_patch(rect)
         label = f"{product.product_name} ({product.price})"
-        ax.text(x0, y0, label, color='white', fontsize=8, bbox=dict(facecolor='red', alpha=0.7, pad=1))
+        ax.text(x0, y0, label, color='white', fontsize=8, bbox={'facecolor': 'red', 'alpha': 0.7, 'pad': 1})
 
     ax.axis('off')
     plt.show()
