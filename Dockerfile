@@ -11,6 +11,8 @@ WORKDIR /app
 RUN useradd --create-home appuser
 COPY --from=builder /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH"
+COPY alembic.ini ./
+COPY db/ db/
 USER appuser
 EXPOSE 8000
 CMD ["uvicorn", "grocery_store_deals.main:app", "--host", "0.0.0.0", "--port", "8000"]

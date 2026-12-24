@@ -6,8 +6,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://deals:deals@db:5432/deals
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
   db:
     image: postgres:17
     environment:
@@ -21,6 +21,15 @@ services:
       interval: 2s
       retries: 15
     restart: unless-stopped
+  migrate:
+    image: ghcr.io/tayyipaltan/grocery-store-deals:${TAG:-dev}
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://deals:deals@db:5432/deals
+    restart: "no"
+    depends_on: 
+      db:
+        condition: service_healthy
   caddy:
     image: caddy:2
     ports: ["8080:80"]
